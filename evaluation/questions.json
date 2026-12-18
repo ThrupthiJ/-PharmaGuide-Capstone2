@@ -1,0 +1,14 @@
+[
+  {
+    "question": "What warnings are listed for metformin?",
+    "expected_keywords": [
+      "warning"
+    ]
+  },
+  {
+    "question": "What contraindications are listed?",
+    "expected_keywords": [
+      "contraindication"
+    ]
+  }
+]

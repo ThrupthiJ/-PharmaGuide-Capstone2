@@ -1,0 +1,326 @@
+
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PharmaGuide Assistant</title>
+
+<style>
+body {
+    margin: 0;
+    background: #f2f6f7;
+    color: #1b2b34;
+    font: 15px Arial;
+}
+
+header {
+    background: #123448;
+    color: white;
+    padding: 22px 7%;
+}
+
+main {
+    max-width: 900px;
+    margin: 30px auto;
+    padding: 0 16px;
+}
+
+.card {
+    background: white;
+    border: 1px solid #dce6e9;
+    border-radius: 13px;
+    padding: 25px;
+}
+
+#chat {
+    height: 420px;
+    overflow: auto;
+}
+
+.msg {
+    white-space: pre-wrap;
+    line-height: 1.55;
+    padding: 13px;
+    margin: 10px 0;
+    border-radius: 10px;
+}
+
+.user {
+    background: #e5f1fa;
+    margin-left: 12%;
+}
+
+.bot {
+    background: #eff6f2;
+    margin-right: 8%;
+}
+
+textarea, input {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #cbd8dc;
+    border-radius: 8px;
+    box-sizing: border-box;
+    margin: 7px 0;
+}
+
+button {
+    background: #14705c;
+    color: white;
+    border: 0;
+    padding: 12px 17px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.muted {
+    font-size: 13px;
+    color: #637781;
+    line-height: 1.5;
+}
+
+.source {
+    font-size: 12px;
+    color: #246b5b;
+    margin-top: 8px;
+}
+
+.status-section {
+    margin-top: 25px;
+    padding: 16px;
+    background: #f2f7f5;
+    border-radius: 10px;
+}
+
+@media(max-width:750px) {
+    main {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>PharmaGuide</h1>
+    <div>Multi-agent pharmaceutical label intelligence</div>
+</header>
+
+<main>
+
+<section class="card">
+
+    <h2>Ask PharmaGuide</h2>
+
+    <p class="muted">
+        Evidence-grounded answers from indexed drug labels.
+    </p>
+
+    <div id="chat">
+        <div class="msg bot">
+            Welcome to PharmaGuide! Ask about a drug label's
+            warnings, contraindications, ingredients, storage
+            or directions.
+        </div>
+    </div>
+
+    <form id="form">
+        <textarea id="q" required
+        placeholder="Ask a drug-label question..."></textarea>
+
+        <button id="send">Ask question</button>
+    </form>
+
+    <hr>
+
+    <h3>Upload Official Drug Label PDF</h3>
+
+    <p class="muted">
+        Upload an official pharmaceutical drug label
+        to add it to the knowledge base.
+    </p>
+
+    <input id="drug" placeholder="Enter drug name">
+
+    <input type="file" id="pdf" accept="application/pdf">
+
+    <button id="upload">Upload and index</button>
+
+    <p id="status" class="muted"></p>
+
+    <div class="status-section">
+
+        <h3>System Status</h3>
+
+        <button id="check">Check indexed documents</button>
+
+        <p id="metric" class="muted"></p>
+
+    </div>
+
+    <hr>
+
+    <p class="muted">
+        Educational drug-label information only.
+        This assistant does not replace a qualified
+        healthcare professional. Always verify important
+        information against the current official product label.
+    </p>
+
+</section>
+
+</main>
+
+<script>
+
+const API = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+    ? 'http://127.0.0.1:8001'
+    : '';
+
+const session = localStorage.pgSession ||
+    (localStorage.pgSession = crypto.randomUUID());
+
+const chat = document.querySelector('#chat');
+
+function add(t, c, s = []) {
+
+    let d = document.createElement('div');
+    d.className = 'msg ' + c;
+    d.textContent = t;
+
+    if (s.length) {
+
+        let p = document.createElement('p');
+        p.className = 'source';
+
+        p.textContent = 'Sources: ' +
+            s.map(x =>
+                (x.drug_name || 'Label') +
+                ' / ' + (x.section || 'Section') +
+                (x.page ? ' / p.' + x.page : '')
+            ).join(' · ');
+
+        d.append(p);
+    }
+
+    chat.append(d);
+    chat.scrollTop = chat.scrollHeight;
+}
+
+document.querySelector('#form').onsubmit =
+async e => {
+
+    e.preventDefault();
+
+    let q = document.querySelector('#q').value.trim();
+
+    if (!q) return;
+
+    add(q, 'user');
+
+    document.querySelector('#q').value = '';
+
+    let b = document.querySelector('#send');
+    b.disabled = true;
+
+    try {
+
+        let r = await fetch(API + '/ask', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                question: q,
+                session_id: session
+            })
+        });
+
+        let j = await r.json();
+
+        if (!r.ok) throw Error(j.detail);
+
+        add(j.answer, 'bot', j.sources || []);
+
+    } catch(x) {
+
+        add('Error: ' + x.message, 'bot');
+
+    } finally {
+
+        b.disabled = false;
+    }
+};
+
+document.querySelector('#upload').onclick =
+async () => {
+
+    let f = document.querySelector('#pdf').files[0];
+
+    if (!f) return alert('Select a PDF');
+
+    let d = new FormData();
+
+    d.append('file', f);
+
+    d.append(
+        'drug_name',
+        document.querySelector('#drug').value || f.name
+    );
+
+    let p = document.querySelector('#status');
+
+    p.textContent = 'Indexing PDF...';
+
+    try {
+
+        let r = await fetch(API + '/documents/upload', {
+            method: 'POST',
+            body: d
+        });
+
+        let j = await r.json();
+
+        if (!r.ok) throw Error(j.detail);
+
+        p.textContent =
+            'Successfully indexed ' +
+            j.chunks_added +
+            ' chunks from ' +
+            j.pages +
+            ' pages.';
+
+    } catch(e) {
+
+        p.textContent = e.message;
+    }
+};
+
+document.querySelector('#check').onclick =
+async () => {
+
+    try {
+
+        let j = await (await fetch(API + '/metrics')).json();
+
+        document.querySelector('#metric').textContent =
+            'Indexed chunks: ' + j.indexed_chunks;
+
+    } catch(e) {
+
+        document.querySelector('#metric').textContent =
+            'API unavailable';
+    }
+};
+
+</script>
+
+</body>
+</html>
