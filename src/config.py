@@ -1,43 +1,55 @@
-
 import os
 from dotenv import load_dotenv
 
 load_dotenv()
 
 
-def get_gemini_api_key():
-    key = os.getenv("GEMINI_API_KEY", "")
-
-    if key:
-        return key
-
+def get_setting(name, default=""):
+    """Read settings from Streamlit Secrets or local environment variables."""
     try:
         import streamlit as st
-        return st.secrets.get("GEMINI_API_KEY", "")
+        value = st.secrets.get(name, "")
+        if value:
+            return value
     except Exception:
-        return ""
+        pass
+
+    return os.getenv(name, default)
 
 
 class Settings:
-    GEMINI_API_KEY = get_gemini_api_key()
-
-    GEMINI_MODEL = os.getenv(
-        "GEMINI_MODEL", "gemini-3.5-flash-lite"
+    # Gemini API configuration
+    GEMINI_API_KEY = get_setting("GEMINI_API_KEY")
+    GEMINI_MODEL = get_setting(
+        "GEMINI_MODEL",
+        "gemini-3.5-flash-lite"
     )
 
-    EMBEDDING_MODEL = os.getenv(
+    # Embedding model
+    EMBEDDING_MODEL = get_setting(
         "EMBEDDING_MODEL",
         "sentence-transformers/all-MiniLM-L6-v2"
     )
 
-    CHROMA_PATH = os.getenv("CHROMA_PATH", "./chroma_db")
-    CHROMA_COLLECTION = os.getenv(
-        "CHROMA_COLLECTION", "pharmaguide"
+    # ChromaDB configuration
+    CHROMA_PATH = get_setting(
+        "CHROMA_PATH",
+        "./chroma_db"
     )
-    DATABASE_PATH = os.getenv(
-        "DATABASE_PATH", "./data/pharmaguide.sqlite3"
+
+    CHROMA_COLLECTION = get_setting(
+        "CHROMA_COLLECTION",
+        "pharmaguide"
     )
-    TOP_K = int(os.getenv("TOP_K", "6"))
+
+    # Database configuration
+    DATABASE_PATH = get_setting(
+        "DATABASE_PATH",
+        "./data/pharmaguide.sqlite3"
+    )
+
+    # Retrieval configuration
+    TOP_K = int(get_setting("TOP_K", "6"))
 
 
 settings = Settings()
